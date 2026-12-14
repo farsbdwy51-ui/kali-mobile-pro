@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +21,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.L10n
 import com.example.kali.AppLanguage
+import com.example.kali.DisplaySettings
+import com.example.kali.OrientationMode
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.KaliAmber
 import com.example.ui.theme.KaliBlue
@@ -44,6 +51,7 @@ import com.example.ui.theme.KaliCyan
 import com.example.ui.theme.KaliEmerald
 import com.example.ui.theme.KaliObsidian
 import com.example.ui.theme.KaliSurface
+import com.example.ui.theme.KaliSurfaceElevated
 import com.example.ui.theme.KaliTextPrimary
 import com.example.ui.theme.KaliTextSecondary
 import kotlinx.coroutines.Dispatchers
@@ -145,6 +153,13 @@ fun SshSftpWindowContent(
 @Composable
 fun SettingsAndBackupContent(
     language: AppLanguage,
+    displaySettings: DisplaySettings,
+    onToggleImmersiveFullscreen: () -> Unit,
+    onToggleTouchMode: () -> Unit,
+    onTerminalFontSizeChange: (Float) -> Unit,
+    onDesktopScaleChange: (Float) -> Unit,
+    onDesktopDpiChange: (Int) -> Unit,
+    onOrientationModeChange: (OrientationMode) -> Unit,
     onToggleLanguage: () -> Unit,
     onExportBackup: (Uri) -> Unit,
     onRestoreBackup: (Uri) -> Unit
@@ -168,6 +183,136 @@ fun SettingsAndBackupContent(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            Surface(
+                color = KaliSurface,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(0.5.dp, KaliBorder, RoundedCornerShape(10.dp))
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = L10n.pick(language, "تحسين عرض سطح المكتب للهاتف (V3)", "Mobile Desktop Optimization (V3)"),
+                        color = KaliCyan,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(L10n.pick(language, "وضع ملء الشاشة (Immersive)", "Immersive Fullscreen Mode"), color = KaliTextPrimary, fontSize = 13.sp)
+                            Text(L10n.pick(language, "إخفاء شريط الحالة والتنقل لاستغلال 100% من الشاشة", "Hide Android system bars to fill 100% of display"), color = KaliTextSecondary, fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = displaySettings.isImmersiveFullscreen,
+                            onCheckedChange = { onToggleImmersiveFullscreen() },
+                            colors = SwitchDefaults.colors(checkedThumbColor = KaliCyan),
+                            modifier = Modifier.testTag("settings_immersive_toggle")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (displaySettings.isTouchMode) {
+                                    L10n.pick(language, "الوضع الحالي: وضع اللمس (Touch Mode)", "Active Mode: Touch Mode")
+                                } else {
+                                    L10n.pick(language, "الوضع الحالي: وضع الكمبيوتر (Desktop Mode)", "Active Mode: Desktop Mode")
+                                },
+                                color = KaliTextPrimary,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                text = L10n.pick(language, "تكبير أزرار اللمس أو تقليصها للماوس والنوافذ العائمة", "Enlarge touch targets or compact desktop windows for mouse/keyboard"),
+                                color = KaliTextSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Switch(
+                            checked = displaySettings.isTouchMode,
+                            onCheckedChange = { onToggleTouchMode() },
+                            colors = SwitchDefaults.colors(checkedThumbColor = KaliEmerald),
+                            modifier = Modifier.testTag("settings_touch_mode_toggle")
+                        )
+                    }
+
+                    // Orientation Mode
+                    Text(L10n.pick(language, "اتجاه الشاشة", "Screen Orientation"), color = KaliAmber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            Triple(OrientationMode.AUTO, L10n.pick(language, "تلقائي", "Auto"), "orientation_auto_button"),
+                            Triple(OrientationMode.LANDSCAPE, L10n.pick(language, "أفقي", "Landscape"), "orientation_landscape_button"),
+                            Triple(OrientationMode.PORTRAIT, L10n.pick(language, "عمودي", "Portrait"), "orientation_portrait_button")
+                        ).forEach { (mode, label, tag) ->
+                            val selected = displaySettings.orientationMode == mode
+                            Surface(
+                                color = if (selected) KaliBlue else KaliSurfaceElevated,
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier
+                                    .border(1.dp, if (selected) KaliCyan else KaliBorder, RoundedCornerShape(6.dp))
+                                    .clickable { onOrientationModeChange(mode) }
+                                    .testTag(tag)
+                            ) {
+                                Text(label, color = KaliTextPrimary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                            }
+                        }
+                    }
+
+                    // Terminal Font Size
+                    Text(
+                        text = L10n.pick(language, "حجم خط الطرفية: ${displaySettings.terminalFontSizeSp.toInt()}sp", "Terminal Font Size: ${displaySettings.terminalFontSizeSp.toInt()}sp"),
+                        color = KaliTextPrimary,
+                        fontSize = 12.sp
+                    )
+                    Slider(
+                        value = displaySettings.terminalFontSizeSp,
+                        onValueChange = onTerminalFontSizeChange,
+                        valueRange = 10f..22f,
+                        colors = SliderDefaults.colors(thumbColor = KaliCyan, activeTrackColor = KaliBlue)
+                    )
+
+                    // Desktop Scale
+                    Text(
+                        text = L10n.pick(language, "مقياس سطح المكتب: ${"%.2f".format(displaySettings.desktopScale)}x", "Desktop Scale: ${"%.2f".format(displaySettings.desktopScale)}x"),
+                        color = KaliTextPrimary,
+                        fontSize = 12.sp
+                    )
+                    Slider(
+                        value = displaySettings.desktopScale,
+                        onValueChange = onDesktopScaleChange,
+                        valueRange = 0.75f..1.50f,
+                        colors = SliderDefaults.colors(thumbColor = KaliEmerald, activeTrackColor = KaliEmerald)
+                    )
+
+                    // DPI selector
+                    Text(L10n.pick(language, "كثافة العرض (DPI): ${displaySettings.desktopDpi}", "Display DPI: ${displaySettings.desktopDpi}"), color = KaliAmber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(120, 160, 200, 240).forEach { dpi ->
+                            val selected = displaySettings.desktopDpi == dpi
+                            Surface(
+                                color = if (selected) KaliBlue else KaliSurfaceElevated,
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier
+                                    .border(1.dp, if (selected) KaliCyan else KaliBorder, RoundedCornerShape(6.dp))
+                                    .clickable { onDesktopDpiChange(dpi) }
+                            ) {
+                                Text("${dpi} DPI", color = KaliTextPrimary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Surface(
                 color = KaliSurface,
@@ -267,24 +412,23 @@ fun SettingsAndBackupContent(
 @Composable
 fun ArabicUserGuideContent(language: AppLanguage) {
     val sections = listOf(
-        "1. دليل التشغيل السريع (Quick Start)" to """
-            • يعمل تطبيق Kali Mobile Pro بواجهة XFCE الأصلية فوق Android 13+ ARM64 باستخدام عزل PRoot في مساحة المستخدم (دون الحاجة لصلاحيات Root).
-            • افتح قائمة التطبيقات (Applications) من الزاوية العلوية للوصول إلى الطرفية، المتصفح، مدير الملفات، متجر البرامج، المساعد الذكي، ومركز الألعاب.
-            • يمكنك سحب النوافذ وتصغيرها وتكبيرها والتنقل بين مساحات العمل (Workspaces 1-4) باللمس أو الماوس والكيبورد.
+        "1. سطح المكتب الكامل والوضع المتجاوب (V3)" to """
+            • يعمل التطبيق الآن بوضع Immersive Fullscreen لملء 100% من شاشة الهاتف دون هوامش سوداء.
+            • يدعم التدوير التلقائي والأفقي (Landscape) والعمودي (Portrait)، بالإضافة إلى التبديل السريع بين Touch Mode وDesktop Mode.
+            • يمكنك التحكم بمقياس العرض (Desktop Scale) وكثافة الشاشة (DPI) من (Kali Settings) أو شريط المهام العلوي.
         """.trimIndent(),
-        "2. تثبيت وتحديث بيئة Kali ARM64" to """
-            • افتح نافذة (VNC / Display) واختر حزمة Rootfs الرسمية (Nano / Minimal / Full) من خوادم kali.download الرسمية.
-            • يتحقق التطبيق تلقائيًا من بصمة SHA256SUMS قبل فك ضغط أرشيف .tar.xz في مساحة التطبيق المعزولة.
-            • لتحديث قائمة الحزم، افتح (Software Center) واضغط على (apt update) أو نفذ الأمر في الطرفية.
+        "2. الطرفية الاحترافية والنسخ واللصق (QTerminal Pro)" to """
+            • تدعم الطرفية تحديد النص بالسحب، الضغط المطول لفتح قائمة Copy / Paste / Select All / Clear، واختصارات Ctrl+Shift+C وCtrl+Shift+V عبر حافظة Android الحقيقية.
+            • شريط المفاتيح أعلى لوحة المفاتيح يوفر: ESC, TAB, CTRL, ALT, الأسهم، HOME, END, PGUP, PGDN وزر إظهار/إخفاء الكيبورد.
+            • أوامر nano وvi تفتح الملف مباشرة في محرر Mousepad، وأمر htop يعرض استهلاك المعالج والعمليات بالألوان.
         """.trimIndent(),
-        "3. تعليمات النسخ الاحتياطي والاستعادة" to """
-            • من نافذة (Kali Settings) اضغط (تصدير نسخة احتياطية) لحفظ مجلد /home/kali في ملف .zip آمن على هاتفك.
-            • عند الانتقال لهاتف آخر أو إعادة التثبيت، اختر (استعادة نسخة) وحدد ملف النسخة الاحتياطية بعد تأكيد الإجراء.
+        "3. مدير الملفات Thunar ومتصفح Firefox ESR" to """
+            • يوفر Thunar قائمة الأماكن الجانبية وعمليات النسخ والقص واللصق وإعادة التسمية والمشاركة مع Android.
+            • يدعم Firefox ESR تعدد التبويبات، صفحة بداية كالي الداكنة، شريط المفضلة، تكبير الصفحة، والنسخ واللصق، والتنزيل إلى /home/kali/Downloads.
         """.trimIndent(),
-        "4. البناء على الهاتف (ARM64 Build)" to """
-            • المشروع مبني بالكامل بـ Kotlin وJetpack Compose وGradle Kotlin DSL.
-            • للبناء في بيئة ARM64 متوافقة: ./gradlew assembleDebug
-            • لتشغيل الاختبارات المحلية: ./gradlew :app:testDebugUnitTest
+        "4. تثبيت Rootfs الرسمي والنسخ الاحتياطي" to """
+            • افتح (VNC / Display) لتنزيل حزمة Kali ARM64 الرسمية والتحقق من SHA-256.
+            • استخدم (تصدير نسخة احتياطية) في الإعدادات لحفظ /home/kali في ملف .zip.
         """.trimIndent()
     )
 

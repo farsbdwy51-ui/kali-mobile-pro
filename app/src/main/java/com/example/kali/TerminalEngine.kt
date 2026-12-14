@@ -16,13 +16,25 @@ data class TerminalCommandResult(
     val requiresConfirmation: PendingConfirmation? = null,
     val requestedInstallPackage: String? = null,
     val requestedRemovePackage: String? = null,
-    val requestedOpenApp: KaliAppType? = null
+    val requestedOpenApp: KaliAppType? = null,
+    val requestedEditFile: String? = null
 )
 
 class TerminalEngine(private val envManager: KaliEnvironmentManager) {
 
     private var lineIdCounter = 100L
     private fun nextId(): Long = ++lineIdCounter
+
+    private val sessionEnv = linkedMapOf(
+        "HOME" to "/home/kali",
+        "USER" to "kali",
+        "SHELL" to "/bin/bash",
+        "TERM" to "xterm-256color",
+        "DISPLAY" to ":1",
+        "LANG" to "en_US.UTF-8",
+        "LC_ALL" to "C.UTF-8",
+        "PROOT_MODE" to "unprivileged-userspace"
+    )
 
     fun createLine(
         text: String,
@@ -108,19 +120,26 @@ class TerminalEngine(private val envManager: KaliEnvironmentManager) {
                 TerminalCommandResult(listOf(createLine(text)), virtualCwd)
             }
 
-            "env" -> TerminalCommandResult(
-                listOf(
-                    createLine("HOME=/home/kali"),
-                    createLine("USER=kali"),
-                    createLine("SHELL=/bin/bash"),
-                    createLine("TERM=xterm-256color"),
-                    createLine("DISPLAY=:1"),
+            "env" -> {
+                val lines = mutableListOf(
                     createLine("ARCH=${Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"}"),
-                    createLine("KALI_ROOT=${envManager.rootfsDir.absolutePath}"),
-                    createLine("PROOT_MODE=unprivileged-userspace")
-                ),
-                virtualCwd
-            )
+                    createLine("KALI_ROOT=${envManager.rootfsDir.absolutePath}")
+                )
+                sessionEnv.forEach { (k, v) -> lines.add(createLine("$k=$v")) }
+                TerminalCommandResult(lines, virtualCwd)
+            }
+
+            "export" -> {
+                val assignment = args.firstOrNull()
+                if (assignment != null && assignment.contains("=")) {
+                    val key = assignment.substringBefore("=").trim()
+                    val valStr = assignment.substringAfter("=").trim().trim('"', '\'')
+                    if (key.isNotBlank()) sessionEnv[key] = valStr
+                    TerminalCommandResult(listOf(createLine("export $key=$valStr", isSuccess = true)), virtualCwd)
+                } else {
+                    TerminalCommandResult(sessionEnv.map { (k, v) -> createLine("declare -x $k=\"$v\"") }, virtualCwd)
+                }
+            }
 
             "ls" -> {
                 val showAll = args.any { it.contains("a") }
@@ -223,8 +242,91 @@ class TerminalEngine(private val envManager: KaliEnvironmentManager) {
                     file.writeText(content + "\n")
                     TerminalCommandResult(emptyList(), virtualCwd)
                 } else {
-                    TerminalCommandResult(listOf(createLine(args.joinToString(" "))), virtualCwd)
+                    val expanded = args.joinToString(" ").let { text ->
+                        var out = text
+                        sessionEnv.forEach { (k, v) -> out = out.replace("$$k", v) }
+                        out
+                    }
+                    TerminalCommandResult(listOf(createLine(expanded)), virtualCwd)
                 }
+            }
+
+            "head", "tail" -> {
+                val fileArg = args.lastOrNull { !it.startsWith("-") }
+                if (fileArg.isNullOrBlank()) {
+                    TerminalCommandResult(listOf(createLine("$cmd: missing file operand", isError = true)), virtualCwd)
+                } else {
+                    val file = toHostFile(resolveVirtualPath(virtualCwd, fileArg))
+                    if (!file.exists() || !file.isFile) {
+                        TerminalCommandResult(listOf(createLine("$cmd: cannot open '$fileArg'", isError = true)), virtualCwd)
+                    } else {
+                        val allLines = file.readLines()
+                        val slice = if (cmd == "head") allLines.take(15) else allLines.takeLast(15)
+                        TerminalCommandResult(slice.map { createLine(it) }, virtualCwd)
+                    }
+                }
+            }
+
+            "grep" -> {
+                val positional = args.filter { !it.startsWith("-") }
+                if (positional.size < 2) {
+                    TerminalCommandResult(listOf(createLine("Usage: grep [-i] <pattern> <file>", isError = true)), virtualCwd)
+                } else {
+                    val ignoreCase = args.any { it.contains("i") }
+                    val pattern = positional[0]
+                    val file = toHostFile(resolveVirtualPath(virtualCwd, positional[1]))
+                    if (!file.exists() || !file.isFile) {
+                        TerminalCommandResult(listOf(createLine("grep: ${positional[1]}: No such file", isError = true)), virtualCwd)
+                    } else {
+                        val matched = file.readLines().mapIndexedNotNull { idx, line ->
+                            if (line.contains(pattern, ignoreCase = ignoreCase)) {
+                                createLine("${idx + 1}: $line")
+                            } else null
+                        }
+                        TerminalCommandResult(matched.ifEmpty { listOf(createLine("(no matches)")) }, virtualCwd)
+                    }
+                }
+            }
+
+            "find" -> {
+                val startPath = resolveVirtualPath(virtualCwd, args.firstOrNull { !it.startsWith("-") })
+                val root = toHostFile(startPath)
+                if (!root.exists()) {
+                    TerminalCommandResult(listOf(createLine("find: '$startPath': No such file or directory", isError = true)), virtualCwd)
+                } else {
+                    val found = root.walkTopDown().take(120).map { f ->
+                        val rel = f.canonicalPath.removePrefix(envManager.rootfsDir.canonicalPath).ifBlank { "/" }
+                        createLine(rel)
+                    }.toList()
+                    TerminalCommandResult(found, virtualCwd)
+                }
+            }
+
+            "nano", "vi", "vim", "mousepad" -> {
+                val fileArg = args.firstOrNull() ?: "untitled.txt"
+                val vPath = resolveVirtualPath(virtualCwd, fileArg)
+                val hostFile = toHostFile(vPath)
+                if (!hostFile.exists()) {
+                    hostFile.parentFile?.mkdirs()
+                    hostFile.createNewFile()
+                }
+                TerminalCommandResult(
+                    listOf(createLine("Opening '$vPath' in Kali Editor...", isSuccess = true)),
+                    virtualCwd,
+                    requestedEditFile = vPath
+                )
+            }
+
+            "htop", "top" -> {
+                val lines = mutableListOf(
+                    createLine("\u001B[36mCPU: ${telemetry.cpuUsagePercent}% (${telemetry.cpuCores} cores)  MEM: ${telemetry.ramUsedMb}/${telemetry.ramTotalMb}MB  BAT: ${telemetry.batteryPercent}%\u001B[0m"),
+                    createLine("\u001B[1m  PID USER      %CPU    MEM STAT COMMAND\u001B[0m")
+                )
+                telemetry.processes.forEach { p ->
+                    lines.add(createLine("%5d %-9s %4.1f %5.1fM %-4s %s".format(p.pid, p.user, p.cpuPercent, p.memoryMb, p.state, p.name)))
+                }
+                lines.add(createLine("Tip: Open System Monitor window for live auto-refresh graphs.", isSuccess = true))
+                TerminalCommandResult(lines, virtualCwd)
             }
 
             "rm" -> {
@@ -308,15 +410,16 @@ class TerminalEngine(private val envManager: KaliEnvironmentManager) {
 
             "kali-status", "neofetch" -> TerminalCommandResult(
                 listOf(
-                    createLine("  ..............            kali@mobile-pro", isSuccess = true),
-                    createLine("            ..,;:ccc,.      OS: ${telemetry.linuxDistro}"),
-                    createLine("          ......''';lxO.    Host: ${telemetry.androidVersion}"),
-                    createLine(".....''''..........,:ld;    Kernel: ${telemetry.kernelRelease}"),
-                    createLine("           .';;;:::;,,.x,   Arch: ${telemetry.primaryAbi} (ARM64=${telemetry.isArm64})"),
-                    createLine("      ..'''.            0Xx DE: ${telemetry.xfceStatus}"),
-                    createLine("  ....              ,:ccl   VNC: ${telemetry.vncStatus}"),
+                    createLine("\u001B[36m  ..............            \u001B[1;34mkali@mobile-pro\u001B[0m"),
+                    createLine("\u001B[36m            ..,;:ccc,.      \u001B[0mOS: ${telemetry.linuxDistro}"),
+                    createLine("\u001B[36m          ......''';lxO.    \u001B[0mHost: ${telemetry.androidVersion}"),
+                    createLine("\u001B[36m.....''''..........,:ld;    \u001B[0mKernel: ${telemetry.kernelRelease}"),
+                    createLine("\u001B[36m           .';;;:::;,,.x,   \u001B[0mArch: ${telemetry.primaryAbi} (ARM64=${telemetry.isArm64})"),
+                    createLine("\u001B[36m      ..'''.            0Xx \u001B[0mDE: ${telemetry.xfceStatus}"),
+                    createLine("\u001B[36m  ....              ,:ccl   \u001B[0mVNC: ${telemetry.vncStatus}"),
                     createLine("                            PRoot: ${telemetry.prootStatus}"),
-                    createLine("                            Memory: ${telemetry.ramUsedMb}MB / ${telemetry.ramTotalMb}MB")
+                    createLine("                            Memory: ${telemetry.ramUsedMb}MB / ${telemetry.ramTotalMb}MB"),
+                    createLine("                            \u001B[31m███\u001B[32m███\u001B[33m███\u001B[34m███\u001B[35m███\u001B[36m███\u001B[37m███\u001B[0m")
                 ),
                 virtualCwd
             )
@@ -342,7 +445,7 @@ class TerminalEngine(private val envManager: KaliEnvironmentManager) {
                     )
                 } else {
                     TerminalCommandResult(
-                        listOf(createLine("Python 3.13.2 (Kali ARM64 PRoot) — Ready. Open Mousepad Editor or run scripts.", isSuccess = true)),
+                        listOf(createLine("Python 3.13.2 (Kali ARM64 PRoot) — Ready. Use 'nano script.py' or Mousepad Editor.", isSuccess = true)),
                         virtualCwd
                     )
                 }
@@ -383,8 +486,7 @@ class TerminalEngine(private val envManager: KaliEnvironmentManager) {
             )
 
             else -> {
-                // Attempt safe read-only host subshell execution if binary exists on Android
-                val hostResult = runSafeAndroidShell(trimmed)
+                val hostResult = executePersistentShell(trimmed, virtualCwd)
                 TerminalCommandResult(hostResult, virtualCwd)
             }
         }
@@ -461,16 +563,36 @@ class TerminalEngine(private val envManager: KaliEnvironmentManager) {
         }
     }
 
-    private fun runSafeAndroidShell(command: String): List<TerminalLine> {
+    private fun executePersistentShell(command: String, virtualCwd: String): List<TerminalLine> {
         return try {
-            val pb = ProcessBuilder("/system/bin/sh", "-c", command)
-            pb.directory(envManager.homeDir)
+            val prootBin = File(envManager.rootfsDir, "usr/bin/proot")
+            val kaliBash = File(envManager.rootfsDir, "bin/bash")
+            val cwdFile = toHostFile(virtualCwd).takeIf { it.exists() && it.isDirectory } ?: envManager.homeDir
+            val pb = if (prootBin.exists() && prootBin.canExecute() && kaliBash.exists()) {
+                ProcessBuilder(
+                    prootBin.absolutePath,
+                    "--link2symlink",
+                    "-0",
+                    "-r", envManager.rootfsDir.absolutePath,
+                    "-w", virtualCwd,
+                    "/bin/bash", "-c", command
+                )
+            } else {
+                ProcessBuilder("/system/bin/sh", "-c", command)
+            }
+            pb.directory(cwdFile)
+            pb.environment().apply {
+                putAll(sessionEnv)
+                put("KALI_ROOT", envManager.rootfsDir.absolutePath)
+                put("PWD", cwdFile.absolutePath)
+            }
             pb.redirectErrorStream(true)
             val proc = pb.start()
-            val out = proc.inputStream.bufferedReader().readLines().take(60)
+            val out = proc.inputStream.bufferedReader(Charsets.UTF_8).readLines().take(250)
             val code = proc.waitFor()
             if (out.isEmpty()) {
-                listOf(createLine("sh: command exited with code $code", isError = code != 0))
+                if (code == 0) emptyList()
+                else listOf(createLine("sh: command exited with code $code", isError = true))
             } else {
                 out.map { createLine(it, isError = code != 0) }
             }

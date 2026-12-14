@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -38,7 +39,8 @@ data class SavedSessionSnapshot(
     val openApps: List<KaliAppType> = listOf(KaliAppType.TERMINAL),
     val rootfsVariant: String = "",
     val rootfsSha256: String = "",
-    val rootfsExtractedFiles: Int = 0
+    val rootfsExtractedFiles: Int = 0,
+    val displaySettings: DisplaySettings = DisplaySettings()
 )
 
 class KaliEnvironmentManager(private val context: Context) {
@@ -53,6 +55,12 @@ class KaliEnvironmentManager(private val context: Context) {
         private val KEY_ROOTFS_VARIANT = stringPreferencesKey("rootfs_variant")
         private val KEY_ROOTFS_SHA256 = stringPreferencesKey("rootfs_sha256")
         private val KEY_ROOTFS_FILES = intPreferencesKey("rootfs_files")
+        private val KEY_IMMERSIVE = booleanPreferencesKey("display_immersive")
+        private val KEY_TOUCH_MODE = booleanPreferencesKey("display_touch_mode")
+        private val KEY_TERM_FONT_SP = floatPreferencesKey("display_term_font_sp")
+        private val KEY_DESKTOP_SCALE = floatPreferencesKey("display_desktop_scale")
+        private val KEY_DESKTOP_DPI = intPreferencesKey("display_desktop_dpi")
+        private val KEY_ORIENTATION = stringPreferencesKey("display_orientation")
     }
 
     val kaliBaseDir: File = File(context.filesDir, "kali-arm64")
@@ -86,6 +94,17 @@ class KaliEnvironmentManager(private val context: Context) {
                 KaliAppType.entries.firstOrNull { it.name == name }
             }
         }
+        val orient = OrientationMode.entries.firstOrNull {
+            it.name == prefs[KEY_ORIENTATION]
+        } ?: OrientationMode.AUTO
+        val display = DisplaySettings(
+            isImmersiveFullscreen = prefs[KEY_IMMERSIVE] ?: true,
+            isTouchMode = prefs[KEY_TOUCH_MODE] ?: true,
+            terminalFontSizeSp = (prefs[KEY_TERM_FONT_SP] ?: 13f).coerceIn(10f, 22f),
+            desktopScale = (prefs[KEY_DESKTOP_SCALE] ?: 1.0f).coerceIn(0.75f, 1.5f),
+            desktopDpi = (prefs[KEY_DESKTOP_DPI] ?: 160).coerceIn(120, 280),
+            orientationMode = orient
+        )
         SavedSessionSnapshot(
             language = lang,
             sessionRunning = running,
@@ -94,7 +113,8 @@ class KaliEnvironmentManager(private val context: Context) {
             openApps = apps,
             rootfsVariant = prefs[KEY_ROOTFS_VARIANT].orEmpty(),
             rootfsSha256 = prefs[KEY_ROOTFS_SHA256].orEmpty(),
-            rootfsExtractedFiles = prefs[KEY_ROOTFS_FILES] ?: 0
+            rootfsExtractedFiles = prefs[KEY_ROOTFS_FILES] ?: 0,
+            displaySettings = display
         )
     }
 
@@ -103,7 +123,8 @@ class KaliEnvironmentManager(private val context: Context) {
         sessionRunning: Boolean,
         currentWorkspace: Int,
         installedPackages: Set<String>,
-        openApps: List<KaliAppType>
+        openApps: List<KaliAppType>,
+        displaySettings: DisplaySettings? = null
     ) {
         context.kaliDataStore.edit { prefs ->
             prefs[KEY_LANGUAGE] = language.name
@@ -111,6 +132,14 @@ class KaliEnvironmentManager(private val context: Context) {
             prefs[KEY_WORKSPACE] = currentWorkspace
             prefs[KEY_INSTALLED_PKGS] = installedPackages.joinToString(",")
             prefs[KEY_OPEN_APPS] = openApps.distinct().joinToString(",") { it.name }
+            displaySettings?.let { ds ->
+                prefs[KEY_IMMERSIVE] = ds.isImmersiveFullscreen
+                prefs[KEY_TOUCH_MODE] = ds.isTouchMode
+                prefs[KEY_TERM_FONT_SP] = ds.terminalFontSizeSp
+                prefs[KEY_DESKTOP_SCALE] = ds.desktopScale
+                prefs[KEY_DESKTOP_DPI] = ds.desktopDpi
+                prefs[KEY_ORIENTATION] = ds.orientationMode.name
+            }
         }
     }
 

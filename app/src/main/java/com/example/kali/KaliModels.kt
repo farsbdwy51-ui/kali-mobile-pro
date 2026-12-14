@@ -126,6 +126,29 @@ data class ProcessInfo(
     val state: String
 )
 
+enum class OrientationMode { AUTO, LANDSCAPE, PORTRAIT }
+
+data class DisplaySettings(
+    val isImmersiveFullscreen: Boolean = true,
+    val isTouchMode: Boolean = true,
+    val terminalFontSizeSp: Float = 13f,
+    val desktopScale: Float = 1.0f,
+    val desktopDpi: Int = 160,
+    val orientationMode: OrientationMode = OrientationMode.AUTO
+)
+
+data class BrowserTab(
+    val id: String,
+    val title: String,
+    val url: String
+)
+
+data class FileClipboardItem(
+    val sourcePath: String,
+    val name: String,
+    val isCut: Boolean
+)
+
 data class SystemTelemetry(
     val cpuCores: Int,
     val cpuUsagePercent: Int,
@@ -138,6 +161,9 @@ data class SystemTelemetry(
     val networkType: String,
     val isConnected: Boolean,
     val ipAddress: String,
+    val batteryPercent: Int,
+    val isCharging: Boolean,
+    val volumePercent: Int,
     val androidVersion: String,
     val sdkInt: Int,
     val kernelRelease: String,

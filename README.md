@@ -1,55 +1,42 @@
-# Kali Mobile Pro — Android ARM64 XFCE Workstation
+# Kali Mobile Pro (V3) — Fullscreen Android ARM64 XFCE Workstation
 
-تطبيق **Kali Mobile Pro** لنظام Android 13+ ARM64 بواجهة **Kali Linux XFCE** الكاملة، مع إدارة مساحة عمل PRoot، الطرفية التفاعلية، المتصفح، مدير الملفات، محرر النصوص، متجر الحزم الرسمي، مراقب النظام الحقيقي، مركز الألعاب، ومساعد AI ثنائي اللغة (العربية والإنجليزية).
-
----
-
-## 1. دليل التشغيل السريع (بالعربية)
-
-1. **التشغيل الأول:** عند فتح التطبيق تظهر شاشة سطح مكتب **Kali XFCE** بملء الشاشة مع خلفية **Kali Dragon**، شريط المهام العلوي (Taskbar)، وقائمة التطبيقات (**Applications / قائمة كالي**).
-2. **استخدام النوافذ المتعددة:**
-   - افتح أي تطبيق من سطح المكتب أو من قائمة Start.
-   - يمكنك **تصغير (`_`)، تكبير (`□`)، إغلاق (`×`)، وسحب النوافذ** باللمس أو الماوس، والتنقل بين **مساحات العمل (Workspaces 1–4)**.
-   - يدعم التطبيق اختصارات لوحة المفاتيح الفعلية: `Ctrl+Alt+T` لفتح الطرفية، و`Alt+F4` لإغلاق النافذة النشطة.
-3. **إعداد بيئة Kali ARM64 الرسمية (PRoot):**
-   - افتح **VNC / Display** ثم اختر أحد إصدارات Rootfs الرسمية (`Nano` أو `Minimal` أو `Full + XFCE`) من خوادم `kali.download` الرسمية.
-   - يتحقق التطبيق تلقائيًا من بصمة `SHA256SUMS` قبل فك ضغط الأرشيف `.tar.xz` في مساحة التطبيق المعزولة (`filesDir/kali-arm64/rootfs/`).
-   - **ملاحظة أمنية:** يعمل PRoot في مساحة المستخدم (Unprivileged Userspace) ولا يدّعي منح صلاحيات Root حقيقية لنظام Android.
-4. **إيقاف الجلسة واستعادتها:**
-   - من زر الطاقة في شريط المهام أو من نافذة `VNC / Display` يمكنك إيقاف جلسة XFCE مؤقتًا أو إعادة تشغيلها مع بقاء جميع ملفاتك في `/home/kali` والنوافذ المفتوحة محفوظة تلقائيًا.
+تطبيق **Kali Mobile Pro V3** لنظام Android 13+ ARM64 بواجهة **Kali Linux XFCE** الكاملة بملء الشاشة، مع إدارة مساحة عمل PRoot، طرفية QTerminal متكاملة، متصفح Firefox ESR متعدد التبويبات، مدير ملفات Thunar، محرر نصوص Mousepad، متجر الحزم الرسمي، مراقب النظام الحقيقي، مركز الألعاب، ومساعد AI ثنائي اللغة (العربية والإنجليزية).
 
 ---
 
-## 2. تعليمات تحديث النظام والحزم
+## 1. الجديد في تحديث V3 (Fullscreen Desktop Upgrade)
 
-1. افتح **Software Center** (متجر البرامج) واضغط **apt update** للتحقق من توفر فهرس `kali-rolling/main/binary-arm64` الرسمي (`https://http.kali.org/kali`).
-2. ابحث عن الحزم المتوافقة مع معمارية **ARM64** (مثل `python3`, `git`, `nodejs`, `vlc`, `libreoffice`, `openssh-client`, `nmap`, `xfce4`, `tightvncserver`) وتحقق من المساحة المتاحة قبل التثبيت.
-3. من الطرفية (**Terminal**) يمكنك أيضًا تنفيذ:
-   - `apt update`
-   - `apt search <name>`
-   - `apt install <package>`
-   - `apt remove <package>` (يتطلب تأكيدًا أمنيًا قبل الإزالة)
+1. **وضع سطح المكتب الكامل (True Fullscreen Immersive Mode):**
+   - يملأ سطح المكتب **100% من مساحة الشاشة** دون هوامش سوداء عبر `Immersive Mode` ودعم الشاشات ذات الحواف المنحنية والثقوب (`DisplayCutout`).
+   - دعم كامل للتدوير التلقائي والأفقي (**Landscape**) والعمودي (**Portrait**) عبر الزر السريع في شريط المهام العلوي أو من الإعدادات.
+   - دعم اللمس المتعدد (التكبير/التصغير بالقرص على سطح المكتب) والماوس ولوحة المفاتيح الفعلية.
+2. **تصميم Kali XFCE الأصلي (القائمة الثنائية والرصيف السفلي):**
+   - **الشريط العلوي (Top Panel):** زر قائمة كالي ذات العمودين (التصنيفات يمينًا/يسارًا والتطبيقات)، مساحات العمل `1–4`، حالة `PRoot`، الشبكة، **التحكم التفاعلي بالصوت**، نسبة البطارية الفعلية، أزرار ملء الشاشة وتبديل الاتجاه واللغة والساعة والطاقة.
+   - **الرصيف السفلي (Bottom Dock / Taskbar):** زر **إظهار سطح المكتب (Show Desktop)**، اختصارات مثبتة للتطبيقات، وألسنة تبديل النوافذ المفتوحة والمصغرة.
+   - **إدارة النوافذ:** تحريك النوافذ العائمة، تغيير الحجم من الزاوية السفلية، التكبير لملء الشاشة، التصغير، والإغلاق.
+3. **الطرفية الاحترافية (QTerminal Pro):**
+   - دعم الألوان (`ANSI 256 / SGR`)، النصوص العربية والإنجليزية (`UTF-8`)، وسجل الأوامر الطويلة.
+   - تحديد النص بالسحب، الضغط المطول لفتح قائمة `Copy / Paste / Select All / Clear`، واختصارات لوحة المفاتيح `Ctrl+Shift+C` و`Ctrl+Shift+V` المرتبطة مباشرة بحافظة Android الفعلية.
+   - شريط أدوات مفاتيح خاص فوق لوحة المفاتيح: `ESC | TAB | CTRL | ALT | ↑ | ↓ | ← | → | HOME | END | PGUP | PGDN` مع زر إظهار/إخفاء لوحة المفاتيح.
+   - فتح الملفات عبر `nano`/`vi` مباشرة في محرر `Mousepad` وعرض العمليات عبر `htop`.
+4. **تحسين الهاتف (Mobile Desktop Optimization):**
+   - التبديل بين **Touch Mode** (أزرار ولمس مريح للهاتف) و**Desktop Mode** (نوافذ عائمة للماوس والكيبورد) مع تحكم بحجم خط الطرفية (`10sp–22sp`)، مقياس سطح المكتب (`0.75x–1.5x`)، وكثافة العرض (`120–240 DPI`).
 
 ---
 
-## 3. تعليمات النسخ الاحتياطي والاستعادة
+## 2. بيئة Kali ARM64 (PRoot) والنسخ الاحتياطي
 
-1. افتح **Kali Settings** (إعدادات كالي).
-2. اضغط **تصدير نسخة احتياطية (Export Backup)** لاختيار مكان حفظ ملف `.zip` عبر **Android Storage Access Framework (SAF)** دون طلب أذونات تخزين شاملة.
-3. لاستعادة بياناتك وإعداداتك في `/home/kali`، اضغط **استعادة نسخة (Restore Backup)** واختر ملف `.zip` ثم وافق في نافذة التأكيد الأمنية.
+- افتح **VNC / Display** لاختيار وتنزيل إحدى صور Rootfs الرسمية (`Nano` / `Minimal` / `Full + XFCE`) من خوادم `kali.download` الرسمية مع التحقق من بصمة `SHA256SUMS` قبل فك الضغط.
+- افتح **Software Center** أو الطرفية لتنفيذ `apt update` و`apt search` و`apt install` من مستودع `https://http.kali.org/kali` الرسمي لمعمارية `arm64`.
+- من **Kali Settings** استخدم **Export Backup / Restore Backup** لحفظ مجلد `/home/kali` في ملف `.zip` عبر Android SAF دون أذونات تخزين شاملة.
 
 ---
 
-## 4. تعليمات البناء والتطوير (Android SDK / Gradle / ARM64)
+## 3. البناء والاختبار (Gradle / ARM64)
 
-- **المتطلبات:** JDK 17/21، Android SDK (`compileSdk = 36`, `minSdk = 24`, `targetSdk = 36`)، Gradle Wrapper (`./gradlew`).
-- **بناء ملف APK (Debug):**
-  ```bash
-  ./gradlew assembleDebug
-  ```
-  المخرج: `app/build/outputs/apk/debug/app-debug.apk`
-- **تشغيل الاختبارات المحلية (Unit + Robolectric):**
-  ```bash
-  ./gradlew :app:testDebugUnitTest
-  ```
-- **البناء على هاتف ARM64 (Termux / On-Device):** تأكد من تثبيت `openjdk-17` وتوجيه `ANDROID_HOME` إلى Android SDK ARM64 (أو أداة `aapt2` المتوافقة مع `aarch64`) ثم نفذ `./gradlew assembleDebug`.
+```bash
+./gradlew :app:testDebugUnitTest
+./gradlew assembleDebug
+```
+
+- مخرج البناء: `app/build/outputs/apk/debug/app-debug.apk`

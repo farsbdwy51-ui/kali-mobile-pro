@@ -117,6 +117,20 @@ class KaliDesktopViewModel(application: Application) : AndroidViewModel(applicat
     private val _toastBanner = MutableStateFlow<String?>(null)
     val toastBanner: StateFlow<String?> = _toastBanner.asStateFlow()
 
+    private val _displaySettings = MutableStateFlow(DisplaySettings())
+    val displaySettings: StateFlow<DisplaySettings> = _displaySettings.asStateFlow()
+
+    private val _browserTabs = MutableStateFlow(
+        listOf(BrowserTab(id = "tab_kali_home", title = "Kali Linux", url = "about:kali"))
+    )
+    val browserTabs: StateFlow<List<BrowserTab>> = _browserTabs.asStateFlow()
+
+    private val _activeBrowserTabId = MutableStateFlow("tab_kali_home")
+    val activeBrowserTabId: StateFlow<String> = _activeBrowserTabId.asStateFlow()
+
+    private val _fileClipboard = MutableStateFlow<FileClipboardItem?>(null)
+    val fileClipboard: StateFlow<FileClipboardItem?> = _fileClipboard.asStateFlow()
+
     private var rootfsJob: Job? = null
     private var topZIndex = 10
 
@@ -130,6 +144,7 @@ class KaliDesktopViewModel(application: Application) : AndroidViewModel(applicat
             _sessionState.value = if (saved.sessionRunning) SessionState.RUNNING else SessionState.STOPPED
             _currentWorkspace.value = saved.currentWorkspace
             _installedPackages.value = saved.installedPackages
+            _displaySettings.value = saved.displaySettings
 
             val restoredWindows = saved.openApps.mapIndexed { idx, app ->
                 topZIndex++
@@ -250,10 +265,34 @@ class KaliDesktopViewModel(application: Application) : AndroidViewModel(applicat
         _windows.value = _windows.value.map { w ->
             if (w.id == windowId && !w.isMaximized) {
                 w.copy(
-                    xDp = (w.xDp + deltaXDp).coerceIn(0f, 800f),
-                    yDp = (w.yDp + deltaYDp).coerceIn(0f, 600f)
+                    xDp = (w.xDp + deltaXDp).coerceIn(0f, 1100f),
+                    yDp = (w.yDp + deltaYDp).coerceIn(0f, 800f)
                 )
             } else w
+        }
+    }
+
+    fun resizeWindow(windowId: String, deltaWidthDp: Float, deltaHeightDp: Float) {
+        _windows.value = _windows.value.map { w ->
+            if (w.id == windowId && !w.isMaximized) {
+                w.copy(
+                    widthDp = (w.widthDp + deltaWidthDp).coerceIn(280f, 1400f),
+                    heightDp = (w.heightDp + deltaHeightDp).coerceIn(220f, 1000f)
+                )
+            } else w
+        }
+    }
+
+    fun showDesktop() {
+        val ws = _currentWorkspace.value
+        val anyVisible = _windows.value.any { it.workspace == ws && !it.isMinimized }
+        _windows.value = _windows.value.map { w ->
+            if (w.workspace == ws) w.copy(isMinimized = anyVisible) else w
+        }
+        _activeWindowId.value = if (anyVisible) {
+            null
+        } else {
+            _windows.value.filter { !it.isMinimized && it.workspace == ws }.maxByOrNull { it.zIndex }?.id
         }
     }
 
@@ -265,6 +304,55 @@ class KaliDesktopViewModel(application: Application) : AndroidViewModel(applicat
                 .maxByOrNull { it.zIndex }?.id
         }
         persistSession()
+    }
+
+    fun toggleImmersiveFullscreen() {
+        _displaySettings.value = _displaySettings.value.copy(
+            isImmersiveFullscreen = !_displaySettings.value.isImmersiveFullscreen
+        )
+        persistSession()
+    }
+
+    fun toggleTouchMode() {
+        _displaySettings.value = _displaySettings.value.copy(
+            isTouchMode = !_displaySettings.value.isTouchMode
+        )
+        persistSession()
+    }
+
+    fun setTerminalFontSize(sp: Float) {
+        _displaySettings.value = _displaySettings.value.copy(
+            terminalFontSizeSp = sp.coerceIn(10f, 22f)
+        )
+        persistSession()
+    }
+
+    fun setDesktopScale(scale: Float) {
+        _displaySettings.value = _displaySettings.value.copy(
+            desktopScale = scale.coerceIn(0.75f, 1.5f)
+        )
+        persistSession()
+    }
+
+    fun setDesktopDpi(dpi: Int) {
+        _displaySettings.value = _displaySettings.value.copy(
+            desktopDpi = dpi.coerceIn(120, 280)
+        )
+        persistSession()
+    }
+
+    fun setOrientationMode(mode: OrientationMode) {
+        _displaySettings.value = _displaySettings.value.copy(orientationMode = mode)
+        persistSession()
+    }
+
+    fun setMediaVolumePercent(percent: Int) {
+        telemetryProvider.setMediaVolumePercent(percent)
+        refreshTelemetry()
+    }
+
+    fun showToast(msg: String) {
+        _toastBanner.value = msg
     }
 
     fun stopXfceSession() {
@@ -325,6 +413,10 @@ class KaliDesktopViewModel(application: Application) : AndroidViewModel(applicat
             result.requestedInstallPackage?.let { installPackage(it) }
             result.requestedRemovePackage?.let { removePackage(it) }
             result.requestedOpenApp?.let { openApp(it) }
+            result.requestedEditFile?.let { path ->
+                openFileInEditor(path)
+                openApp(KaliAppType.TEXT_EDITOR)
+            }
             refreshFileBrowser()
         }
     }
@@ -465,6 +557,50 @@ class KaliDesktopViewModel(application: Application) : AndroidViewModel(applicat
         )
     }
 
+    fun copyFileToClipboard(entry: LinuxFileEntry) {
+        _fileClipboard.value = FileClipboardItem(sourcePath = entry.path, name = entry.name, isCut = false)
+        _toastBanner.value = if (_language.value == AppLanguage.AR) "تم نسخ ${entry.name}" else "Copied ${entry.name}"
+    }
+
+    fun cutFileToClipboard(entry: LinuxFileEntry) {
+        _fileClipboard.value = FileClipboardItem(sourcePath = entry.path, name = entry.name, isCut = true)
+        _toastBanner.value = if (_language.value == AppLanguage.AR) "تم قص ${entry.name}" else "Cut ${entry.name}"
+    }
+
+    fun pasteClipboardToCurrentDir() {
+        val clip = _fileClipboard.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val src = terminalEngine.toHostFile(clip.sourcePath)
+            val dstDir = terminalEngine.toHostFile(_fileBrowserPath.value)
+            if (src.exists() && dstDir.exists() && dstDir.isDirectory) {
+                var target = File(dstDir, src.name)
+                if (target.canonicalPath == src.canonicalPath && !clip.isCut) {
+                    target = File(dstDir, "copy_${src.name}")
+                }
+                src.copyRecursively(target, overwrite = true)
+                if (clip.isCut && target.canonicalPath != src.canonicalPath) {
+                    src.deleteRecursively()
+                    _fileClipboard.value = null
+                }
+                refreshFileBrowser()
+                _toastBanner.value = if (_language.value == AppLanguage.AR) "تم اللصق في $_fileBrowserPath" else "Pasted into $_fileBrowserPath"
+            }
+        }
+    }
+
+    fun renameFileEntry(entry: LinuxFileEntry, newName: String) {
+        val safe = newName.trim().replace("/", "_")
+        if (safe.isBlank() || safe == entry.name) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val src = terminalEngine.toHostFile(entry.path)
+            val dst = File(src.parentFile, safe)
+            if (src.exists() && src.renameTo(dst)) {
+                refreshFileBrowser()
+                _toastBanner.value = if (_language.value == AppLanguage.AR) "تمت إعادة التسمية إلى $safe" else "Renamed to $safe"
+            }
+        }
+    }
+
     fun openFileInEditor(virtualPath: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val file = terminalEngine.toHostFile(virtualPath)
@@ -536,6 +672,47 @@ class KaliDesktopViewModel(application: Application) : AndroidViewModel(applicat
                 } else item
             }
             refreshFileBrowser()
+        }
+    }
+
+    fun addBrowserTab(url: String = "about:kali", title: String = "Kali Linux") {
+        val newTab = BrowserTab(
+            id = "tab_${System.currentTimeMillis()}",
+            title = title,
+            url = url
+        )
+        _browserTabs.value = _browserTabs.value + newTab
+        _activeBrowserTabId.value = newTab.id
+    }
+
+    fun selectBrowserTab(id: String) {
+        if (_browserTabs.value.any { it.id == id }) {
+            _activeBrowserTabId.value = id
+        }
+    }
+
+    fun closeBrowserTab(id: String) {
+        val remaining = _browserTabs.value.filterNot { it.id == id }
+        if (remaining.isEmpty()) {
+            val fresh = BrowserTab(id = "tab_${System.currentTimeMillis()}", title = "Kali Linux", url = "about:kali")
+            _browserTabs.value = listOf(fresh)
+            _activeBrowserTabId.value = fresh.id
+        } else {
+            _browserTabs.value = remaining
+            if (_activeBrowserTabId.value == id) {
+                _activeBrowserTabId.value = remaining.last().id
+            }
+        }
+    }
+
+    fun updateBrowserTab(id: String, title: String? = null, url: String? = null) {
+        _browserTabs.value = _browserTabs.value.map { t ->
+            if (t.id == id) {
+                t.copy(
+                    title = title?.takeIf { it.isNotBlank() } ?: t.title,
+                    url = url?.takeIf { it.isNotBlank() } ?: t.url
+                )
+            } else t
         }
     }
 
@@ -663,7 +840,8 @@ class KaliDesktopViewModel(application: Application) : AndroidViewModel(applicat
                 sessionRunning = _sessionState.value == SessionState.RUNNING,
                 currentWorkspace = _currentWorkspace.value,
                 installedPackages = _installedPackages.value,
-                openApps = _windows.value.map { it.appType }
+                openApps = _windows.value.map { it.appType },
+                displaySettings = _displaySettings.value
             )
         }
     }

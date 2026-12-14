@@ -2,8 +2,12 @@ package com.example.kali
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.BatteryManager
 import android.os.Build
 import android.os.StatFs
 import android.system.Os
@@ -91,6 +95,9 @@ class SystemTelemetryProvider(private val context: Context) {
             }
         }
 
+        val (batteryPct, isCharging) = readBatteryStatus()
+        val volumePct = readMediaVolumePercent()
+
         return SystemTelemetry(
             cpuCores = cores,
             cpuUsagePercent = cpuLoad,
@@ -103,6 +110,9 @@ class SystemTelemetryProvider(private val context: Context) {
             networkType = netType,
             isConnected = isConnected,
             ipAddress = ipAddress,
+            batteryPercent = batteryPct,
+            isCharging = isCharging,
+            volumePercent = volumePct,
             androidVersion = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
             sdkInt = Build.VERSION.SDK_INT,
             kernelRelease = kernelRelease,
@@ -112,6 +122,46 @@ class SystemTelemetryProvider(private val context: Context) {
             vncStatus = vncStatus,
             processes = processes
         )
+    }
+
+    fun setMediaVolumePercent(percent: Int) {
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val target = ((percent.coerceIn(0, 100) / 100f) * max).toInt().coerceIn(0, max)
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        } catch (_: Exception) { }
+    }
+
+    private fun readMediaVolumePercent(): Int {
+        return try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            ((current * 100f) / max).toInt().coerceIn(0, 100)
+        } catch (_: Exception) {
+            70
+        }
+    }
+
+    private fun readBatteryStatus(): Pair<Int, Boolean> {
+        return try {
+            val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+            val pct = if (level >= 0 && scale > 0) {
+                ((level * 100f) / scale).toInt().coerceIn(0, 100)
+            } else {
+                val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+                bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 } ?: 100
+            }
+            pct to charging
+        } catch (_: Exception) {
+            100 to false
+        }
     }
 
     private fun readNetworkStatus(): Pair<String, Boolean> {
