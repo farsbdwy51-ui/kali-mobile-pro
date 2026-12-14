@@ -1,0 +1,6 @@
+{
+  "name": "Kali Mobile Pro",
+  "description": "Kali Linux XFCE desktop environment, ARM64 PRoot manager, terminal, software center, file manager, system monitor, and bilingual AI assistant for Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
